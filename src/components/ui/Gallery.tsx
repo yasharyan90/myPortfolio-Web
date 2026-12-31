@@ -13,9 +13,18 @@ export function openGallery(index?: number) {
   window.dispatchEvent(new CustomEvent(OPEN_GALLERY_EVENT, { detail: index ?? null }))
 }
 
-/* ── the thumbnail grid (masonry via CSS columns) ───────────────────────── */
+/* ── the photo grid: editorial 4:5 tiles with a 2×2 feature every so often ── */
+
+/** Portrait 4:5 reads as "print" rather than "screenshot"; every tile shares it so the grid stays calm. */
+const TILE_RATIO = '4 / 5'
+
+/** Which tiles take the big 2×2 slot — the first, then one every eighth so the rhythm never feels mechanical. */
+const isFeature = (i: number, total: number) => total >= 5 && (i === 0 || i % 8 === 5)
+
+const gridEase = { duration: 0.6, ease: appleEase } as const
 
 export function GalleryGrid({ items, onOpen, className }: { items: GalleryImage[]; onOpen: (i: number) => void; className?: string }) {
+  const reduce = useReducedMotion()
   if (items.length === 0) {
     return (
       <div className={cn('rounded-[18px] border border-dashed border-black/15 p-10 text-center text-[14px] text-ink-48 dark:border-white/15', className)}>
@@ -24,31 +33,56 @@ export function GalleryGrid({ items, onOpen, className }: { items: GalleryImage[
     )
   }
   return (
-    <div className={cn('columns-2 gap-3 sm:columns-3 lg:columns-4 [column-fill:balance]', className)}>
-      {items.map((img, i) => (
-        <motion.button
-          key={img.id}
-          type="button"
-          onClick={() => onOpen(i)}
-          whileHover={{ y: -3 }}
-          whileTap={{ scale: 0.98 }}
-          transition={spring}
-          className="group mb-3 block w-full break-inside-avoid overflow-hidden rounded-[14px] bg-black/[0.04] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-focus dark:bg-white/[0.06]"
-          aria-label={img.alt || img.caption || `Photo ${i + 1}`}
-        >
-          <img
-            src={img.thumb}
-            alt={img.alt || img.caption || ''}
-            width={img.width}
-            height={img.height}
-            loading="lazy"
-            decoding="async"
-            className="block h-auto w-full transition-transform duration-500 group-hover:scale-[1.03]"
-            style={{ aspectRatio: `${img.width} / ${img.height}` }}
-          />
-          {img.caption && <span className="block px-3 py-2 text-[12.5px] leading-snug text-ink-80">{img.caption}</span>}
-        </motion.button>
-      ))}
+    <div className={cn('grid grid-flow-dense grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4', className)}>
+      {items.map((img, i) => {
+        const feature = isFeature(i, items.length)
+        const label = img.alt || img.caption || `Photo ${i + 1}`
+        return (
+          <motion.button
+            key={img.id}
+            type="button"
+            onClick={() => onOpen(i)}
+            initial={reduce ? false : { opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: '0px 0px -8% 0px' }}
+            whileHover={reduce ? undefined : { y: -4 }}
+            whileTap={{ scale: 0.985 }}
+            transition={{ ...gridEase, delay: Math.min(i, 8) * 0.04 }}
+            style={{ aspectRatio: TILE_RATIO }}
+            className={cn(
+              'group relative isolate block w-full overflow-hidden rounded-[18px] bg-black/[0.04] text-left shadow-[0_1px_2px_rgba(0,0,0,0.06)] transition-shadow duration-500',
+              'hover:shadow-[0_18px_40px_-16px_rgba(0,0,0,0.35)] dark:bg-white/[0.06] dark:hover:shadow-[0_18px_40px_-16px_rgba(0,0,0,0.8)]',
+              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-focus',
+              feature && 'col-span-2 row-span-2 rounded-[22px]',
+            )}
+            aria-label={label}
+          >
+            <img
+              src={img.thumb}
+              alt={img.alt || img.caption || ''}
+              width={img.width}
+              height={img.height}
+              loading={i < 4 ? 'eager' : 'lazy'}
+              decoding="async"
+              sizes={feature ? '(min-width: 1024px) 50vw, (min-width: 640px) 66vw, 100vw' : '(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw'}
+              className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]"
+            />
+            {/* hairline keeps light photos from bleeding into the page */}
+            <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08]" />
+            {img.caption && (
+              <span
+                className={cn(
+                  'pointer-events-none absolute inset-x-0 bottom-0 flex items-end bg-gradient-to-t from-black/60 via-black/20 to-transparent px-3.5 pb-3 pt-10 text-[12.5px] leading-snug text-white/95',
+                  'transition-opacity duration-500 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-visible:opacity-100',
+                  feature && 'px-5 pb-4 text-[14px]',
+                )}
+              >
+                <span className="translate-y-1 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-0">{img.caption}</span>
+              </span>
+            )}
+          </motion.button>
+        )
+      })}
     </div>
   )
 }
